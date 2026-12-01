@@ -15,6 +15,8 @@ Os blocos 1 a 4 não precisam de firmware: o PWM vem do gerador de funções. Os
 | 6 | Tudo junto | Firmware |
 
 
+A disposição de cada peça na protoboard dupla EPB0056 (furo por furo, fios de cobre nu e jumpers) está em [protoboard/protoboard.svg](protoboard/protoboard.svg). Ela é gerada por [protoboard/gera_protoboard.py](protoboard/gera_protoboard.py), que também confere se todas as ligações batem com o circuito. Placa S (esquerda) = sinal (CCS e Black Pill); placa P (direita) = potência (L7805, acionamento, chave, saída). Os números 1 a 7 nas placas marcam grupos de peças; a legenda da imagem diz a que bloco cada um pertence. O indutor e o resistor de carga de 10 W ficam fora da placa, ligados por jumpers.
+
 Os valores esperados em cada ponto, simulados com o circuito completo (opto, transistores, LM324 e firmware), estão em [circuito_completo_simulink.md](circuito_completo_simulink.md).
 
 ## Regras de segurança
