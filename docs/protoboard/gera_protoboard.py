@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Gera protoboard.svg: o conversor Buck completo numa protoboard dupla EPB0056.
 
-Placa S (esquerda) = lado de sinal: CCS no LM324, ligacoes do Black Pill.
+Placa S (esquerda) = lado de sinal: Black Pill (fileiras 1-20) e CCS no LM324.
 Placa P (direita)  = lado de potencia: L7805, acionamento (6N137, Q1, Q2),
-                     IRF9530, FCH20A20, capacitores, saida e divisor.
+                     IRF9530, FCH20A20, indutor, capacitores, saida e divisor.
 
 O script tambem confere o desenho: monta os nos eletricos (fileiras de 5
 furos, trilhos e fios) e verifica se cada pino caiu no no certo, se cada
@@ -17,8 +17,9 @@ import sys
 U = 18.0                     # passo de 2,54 mm em pixels
 NROWS = 63
 COLX = {'L1': 1.0, 'L2': 2.0, 'a': 3.6, 'b': 4.6, 'c': 5.6, 'd': 6.6, 'e': 7.6,
-        'f': 9.6, 'g': 10.6, 'h': 11.6, 'i': 12.6, 'j': 13.6, 'R1': 15.2, 'R2': 16.2}
-BOARD_W = 17.2
+        'f': 10.6, 'g': 11.6, 'h': 12.6, 'i': 13.6, 'j': 14.6, 'R1': 16.2, 'R2': 17.2}
+CANAL = 9.1                  # centro do canal (e -> f = 3 passos, 0,3")
+BOARD_W = 18.2
 X0 = {'S': 290.0, 'P': 290.0 + (BOARD_W + 0.3) * U}
 Y0 = 175.0
 RAILS = ('L1', 'L2', 'R1', 'R2')
@@ -76,8 +77,8 @@ def nu(a, b, rede):
     wires.append(dict(tipo='nu', a=a, b=b, rede=rede))
 
 
-def J(a, b, rede, cor, curva=0.25, ponto_unico=False):
-    wires.append(dict(tipo='jumper', a=a, b=b, rede=rede, cor=cor, curva=curva, ponto_unico=ponto_unico))
+def J(a, b, rede, cor, curva=0.25, ponto_unico=False, ctrl=None):
+    wires.append(dict(tipo='jumper', a=a, b=b, rede=rede, cor=cor, curva=curva, ponto_unico=ponto_unico, ctrl=ctrl))
 
 
 # Cores dos jumpers
@@ -141,26 +142,28 @@ part('D1', 'TO220', [('P:c29', 'GNDP', '1 A'), ('P:c30', 'SW', '2 K'), ('P:c31',
 nu('P:a29', 'P:L1@29', 'GNDP')
 nu('P:a31', 'P:L1@31', 'GNDP')
 
-# --- Saida: C de saida, carga, divisor (fileiras 34 a 41) ---
-nu('P:e34', 'P:f34', 'VO')
-nu('P:e35', 'P:f35', 'GOUT')
-C('C8', '4,7 uF', 'P:g34', 'VO', 'P:g35', 'GOUT', tipo='Ce', etq='cima')
-C('C9', '1 uF', 'P:h34', 'VO', 'P:h35', 'GOUT', etq='baixo')
-nu('P:j35', 'P:R2@35', 'GOUT')
-R('R1a', '10k', 'P:d34', 'VO', 'P:d38', 'DIVM')
-R('R1b', '1k', 'P:c38', 'DIVM', 'P:c41', 'VDIV')
-R('R2', '1k', 'P:a35', 'GOUT', 'P:a41', 'VDIV')
+# --- Indutor na placa (pinos a 0,3" atravessando o canal, corpo 6 x 5 furos) ---
+cobre_L = [f'P:{c}{r}' for r in range(33, 39) for c in 'defg' if (c, r) not in (('e', 33), ('f', 33))]
+part('L1', 'IND', [('P:e33', 'SW', '1'), ('P:f33', 'VO', '2')], val='17,71 mH', cobre=cobre_L)
+nu('P:b30', 'P:b33', 'SW')
+nu('P:j33', 'P:j40', 'VO')
 
-# Fora da placa, a direita: indutor e resistor de carga
+# --- Saida: C de saida, carga, divisor (fileiras 40 a 47) ---
+nu('P:e40', 'P:f40', 'VO')
+nu('P:e41', 'P:f41', 'GOUT')
+C('C8', '4,7 uF', 'P:g40', 'VO', 'P:g41', 'GOUT', tipo='Ce', etq='cima')
+C('C9', '1 uF', 'P:h40', 'VO', 'P:h41', 'GOUT', etq='baixo')
+nu('P:j41', 'P:R2@41', 'GOUT')
+R('R1a', '10k', 'P:d40', 'VO', 'P:d44', 'DIVM')
+R('R1b', '1k', 'P:c44', 'DIVM', 'P:c47', 'VDIV')
+R('R2', '1k', 'P:a41', 'GOUT', 'P:a47', 'VDIV')
+
+# Fora da placa, a direita: resistor de carga (10 W esquenta)
 XR = X0['P'] + BOARD_W * U + 40
-ext_pins['L.1'] = (XR + 30, Y0 + 24.5 * U, 'SW')
-ext_pins['L.2'] = (XR + 120, Y0 + 24.5 * U, 'VO')
-ext_pins['RL.1'] = (XR + 40, Y0 + 40 * U, 'VO')
-ext_pins['RL.2'] = (XR + 150, Y0 + 40 * U, 'GOUT')
-J(('ext',) + ext_pins['L.1'][:2], 'P:b26', 'SW', COR['POT'], 0.15)
-J(('ext',) + ext_pins['L.2'][:2], 'P:j34', 'VO', COR['POT'], 0.2)
-J(('ext',) + ext_pins['RL.1'][:2], 'P:i34', 'VO', COR['POT'], -0.2)
-J(('ext',) + ext_pins['RL.2'][:2], 'P:i35', 'GOUT', COR['GNDP'], -0.25)
+ext_pins['RL.1'] = (XR + 40, Y0 + 46 * U, 'VO')
+ext_pins['RL.2'] = (XR + 150, Y0 + 46 * U, 'GOUT')
+J(('ext',) + ext_pins['RL.1'][:2], 'P:i40', 'VO', COR['POT'], -0.2)
+J(('ext',) + ext_pins['RL.2'][:2], 'P:i41', 'GOUT', COR['GNDP'], -0.25)
 
 # Trilhos de terra de potencia unidos e fonte de bancada nos bornes
 POST = {'Va': (X0['P'] + 6 * U, 105), 'Vb': (X0['P'] + 10.5 * U, 105), 'GND': (X0['P'] + 15 * U, 105)}
@@ -174,68 +177,79 @@ J('P:L1@1', 'P:R2@2', 'GNDP', COR['GNDP'], -0.12)
 # ======================= PLACA S (sinal) ===================================
 # Trilhos: L1 = terra de sinal, L2 = 3,3 V, R1 = 5 V do USB, R2 = terra de sinal
 # LM324 girado 180 graus (chanfro para baixo): pinos 1-7 na direita, 8-14 na esquerda
-lm = [('S:f36', 'OUTA', '1'), ('S:f35', 'SUBN', '2'), ('S:f34', 'SUBP', '3'), ('S:f33', 'V5U', '4'),
-      ('S:f32', 'SKP', '5'), ('S:f31', 'OUTB', '6'), ('S:f30', 'OUTB', '7'),
-      ('S:e30', 'OUTC', '8'), ('S:e31', 'OFFN', '9'), ('S:e32', 'OFFP', '10'), ('S:e33', 'GNDS', '11'),
-      ('S:e34', 'GNDS', '12'), ('S:e35', 'DOUT', '13'), ('S:e36', 'DOUT', '14')]
+lm = [('S:f42', 'OUTA', '1'), ('S:f41', 'SUBN', '2'), ('S:f40', 'SUBP', '3'), ('S:f39', 'V5U', '4'),
+      ('S:f38', 'SKP', '5'), ('S:f37', 'OUTB', '6'), ('S:f36', 'OUTB', '7'),
+      ('S:e36', 'OUTC', '8'), ('S:e37', 'OFFN', '9'), ('S:e38', 'OFFP', '10'), ('S:e39', 'GNDS', '11'),
+      ('S:e40', 'GNDS', '12'), ('S:e41', 'DOUT', '13'), ('S:e42', 'DOUT', '14')]
 part('U3', 'DIP', lm, val='LM324', girado=True, etq_y=0.2)
-nu('S:j33', 'S:R1@33', 'V5U')
-nu('S:a33', 'S:L1@33', 'GNDS')
-nu('S:a34', 'S:L1@34', 'GNDS')
-C('C10', '100 nF', 'S:d33', 'GNDS', 'S:g33', 'V5U', sobre_ci=True)
-nu('S:d35', 'S:d36', 'DOUT')
-nu('S:g30', 'S:g31', 'OUTB')
+nu('S:j39', 'S:R1@39', 'V5U')
+nu('S:a39', 'S:L1@39', 'GNDS')
+nu('S:a40', 'S:L1@40', 'GNDS')
+C('C10', '100 nF', 'S:d39', 'GNDS', 'S:g39', 'V5U', sobre_ci=True)
+nu('S:d41', 'S:d42', 'DOUT')
+nu('S:g36', 'S:g37', 'OUTB')
 
 # Sallen-Key (acima do CI, lado direito)
-R('Rsk2', '1k5', 'S:h32', 'SKP', 'S:h27', 'SKX')
-C('C_1', '220 nF', 'S:i27', 'SKX', 'S:i30', 'OUTB', tipo='Cf')
-C('C_2', '22 nF', 'S:j32', 'SKP', 'S:R2@32', 'GNDS', tipo='Cf')
-R('Rsk1', '1k5', 'S:g23', 'OUTA', 'S:g27', 'SKX')
+R('Rsk2', '1k5', 'S:h38', 'SKP', 'S:h33', 'SKX')
+C('C_1', '220 nF', 'S:i33', 'SKX', 'S:i36', 'OUTB', tipo='Cf')
+C('C_2', '22 nF', 'S:j38', 'SKP', 'S:R2@38', 'GNDS', tipo='Cf')
+R('Rsk1', '1k5', 'S:g29', 'OUTA', 'S:g33', 'SKX')
 
 # Subtrator (abaixo do CI, lado direito)
-R('Rb', '100k', 'S:h34', 'SUBP', 'S:R2@34', 'GNDS')
-R('Ra', '100k', 'S:g34', 'SUBP', 'S:g40', 'VDIV', etq='baixo')
-R('Rf', '100k', 'S:j35', 'SUBN', 'S:j39', 'OUTA')
-R('Ri3', '82', 'S:h35', 'SUBN', 'S:h38', 'RIN2')
-nu('S:i36', 'S:i39', 'OUTA')
-R('Ri2', '820', 'S:f38', 'RIN2', 'S:f42', 'RIN1', etq='esq')
-R('Ri1', '100k', 'S:h42', 'RIN1', 'S:h46', 'GNDP')
-J('S:h39', 'S:f23', 'OUTA', COR['SINAL'], 0.35)
+R('Rb', '100k', 'S:h40', 'SUBP', 'S:R2@40', 'GNDS')
+R('Ra', '100k', 'S:g40', 'SUBP', 'S:g46', 'VDIV', etq='baixo')
+R('Rf', '100k', 'S:j41', 'SUBN', 'S:j45', 'OUTA')
+R('Ri3', '82', 'S:h41', 'SUBN', 'S:h44', 'RIN2')
+nu('S:i42', 'S:i45', 'OUTA')
+R('Ri2', '820', 'S:f44', 'RIN2', 'S:f48', 'RIN1', etq='esq')
+R('Ri1', '100k', 'S:h48', 'RIN1', 'S:h52', 'GNDP')
+J('S:h45', 'S:f29', 'OUTA', COR['SINAL'], 0.35)
 
 # Offset (acima do CI, lado esquerdo)
-nu('S:a17', 'S:L2@17', 'V33')
-R('Rx1', '6k8', 'S:d17', 'V33', 'S:d21', 'RXM')
-R('Rx2', '680', 'S:c21', 'RXM', 'S:c25', 'OFFREF')
-nu('S:a19', 'S:L1@19', 'GNDS')
-R('Ry', '1k', 'S:b19', 'GNDS', 'S:b25', 'OFFREF')
-R('Rb1', '8k2', 'S:a25', 'OFFREF', 'S:a29', 'RBM')
-R('Rb2', '820', 'S:b29', 'RBM', 'S:b32', 'OFFP')
-R('Rf2', '10k', 'S:c27', 'OUTC', 'S:c31', 'OFFN')
-nu('S:d27', 'S:d30', 'OUTC')
-R('Ri4', '10k', 'S:a31', 'OFFN', 'S:L1@31', 'GNDS')
-R('Ra2', '10k', 'S:c32', 'OFFP', 'S:c37', 'OUTB')
-J('S:j30', 'S:a37', 'OUTB', COR['SINAL'], -0.3)
-R('R100', '100', 'S:e23', 'PA1', 'S:e27', 'OUTC')
+nu('S:a23', 'S:L2@23', 'V33')
+R('Rx1', '6k8', 'S:d23', 'V33', 'S:d27', 'RXM')
+R('Rx2', '680', 'S:c27', 'RXM', 'S:c31', 'OFFREF')
+nu('S:a25', 'S:L1@25', 'GNDS')
+R('Ry', '1k', 'S:b25', 'GNDS', 'S:b31', 'OFFREF')
+R('Rb1', '8k2', 'S:a31', 'OFFREF', 'S:a35', 'RBM')
+R('Rb2', '820', 'S:b35', 'RBM', 'S:b38', 'OFFP')
+R('Rf2', '10k', 'S:c33', 'OUTC', 'S:c37', 'OFFN')
+nu('S:d33', 'S:d36', 'OUTC')
+R('Ri4', '10k', 'S:a37', 'OFFN', 'S:L1@37', 'GNDS')
+R('Ra2', '10k', 'S:c38', 'OFFP', 'S:c43', 'OUTB')
+J('S:j36', 'S:a43', 'OUTB', COR['SINAL'], -0.3)
+R('R100', '100', 'S:e29', 'PA1', 'S:e33', 'OUTC')
 
 # Terra de sinal: os dois trilhos unidos
-J('S:L1@1', 'S:R2@1', 'GNDS', COR['GNDS'], -0.12)
+J('S:L1@62', 'S:R2@62', 'GNDS', COR['GNDS'], 0.12)
 
 # ======================= Ligacoes entre placas =============================
 J('S:R2@10', 'P:a10', 'GNDS', COR['GNDS'], -0.4)                     # catodo do LED do 6N137
-J('S:R2@35', 'P:c35', 'GNDS', COR['GNDS'], -0.25, ponto_unico=True)  # ponto unico
-J('P:b35', 'S:j46', 'GNDP', COR['GNDP'], 0.3)                        # fio do terra de potencia ao Ri
-J('P:b41', 'S:j40', 'VDIV', COR['SINAL'], 0.3)                       # ponto medio do divisor ao Ra
+J('S:R2@41', 'P:c41', 'GNDS', COR['GNDS'], -0.25, ponto_unico=True)  # ponto unico
+J('P:b41', 'S:j52', 'GNDP', COR['GNDP'], 0.3)                        # fio do terra de potencia ao Ri
+J('P:b47', 'S:j46', 'VDIV', COR['SINAL'], 0.3)                       # ponto medio do divisor ao Ra
 
-# ======================= Black Pill (fora da placa, a esquerda) =============
-BPX, BPY = 40.0, Y0 + 3 * U
-bp_pinos = [('5V', 'V5U', 2), ('G', 'GNDS', 4), ('3V3', 'V33', 6), ('A1', 'PA1', 18), ('A8', 'PA8', 30)]
-for nome, rede, k in bp_pinos:
-    ext_pins['BP.' + nome] = (BPX + 150, BPY + k * U, rede)
-J(('ext',) + ext_pins['BP.5V'][:2], 'S:R1@2', 'V5U', COR['V5U'], -0.12)
-J(('ext',) + ext_pins['BP.G'][:2], 'S:L1@2', 'GNDS', COR['GNDS'], 0.1)
-J(('ext',) + ext_pins['BP.3V3'][:2], 'S:L2@4', 'V33', COR['V33'], 0.1)
-J(('ext',) + ext_pins['BP.A1'][:2], 'S:a23', 'PA1', COR['PA1'], 0.1)
-J(('ext',) + ext_pins['BP.A8'][:2], 'P:a13', 'PA8', COR['PA8'], -0.18)
+# ======================= Black Pill na placa S ==============================
+# USB-C para cima (para fora da placa), pinos nas colunas c e g (fileiras a 0,6")
+BP_ESQ = ['B12', 'B13', 'B14', 'B15', 'A8', 'A9', 'A10', 'A11', 'A12', 'A15',
+          'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', '5V', 'G', '3V3']
+BP_DIR = ['VB', 'C13', 'C14', 'C15', 'R', 'A0', 'A1', 'A2', 'A3', 'A4',
+          'A5', 'A6', 'A7', 'B0', 'B1', 'B2', 'B10', '3V3', 'G', '5V']
+BP_REDE_ESQ = {'A8': 'PA8', 'G': 'GNDS', '3V3': 'V33'}
+BP_REDE_DIR = {'A1': 'PA1', 'G': 'GNDS', '5V': 'V5U'}
+bp = []
+for k, n in enumerate(BP_ESQ):
+    bp.append((f'S:c{k + 1}', BP_REDE_ESQ.get(n, f'NC_{n}e'), n))
+for k, n in enumerate(BP_DIR):
+    bp.append((f'S:g{k + 1}', BP_REDE_DIR.get(n, f'NC_{n}d'), n))
+cobre_bp = [f'S:{c}{r}' for r in range(1, 21) for c in 'bcdefgh' if c not in 'cg']
+part('BP', 'BP', bp, val='Black Pill F411', cobre=cobre_bp)
+nu('S:a19', 'S:L1@19', 'GNDS')
+nu('S:a20', 'S:L2@20', 'V33')
+nu('S:i19', 'S:R2@19', 'GNDS')
+nu('S:j20', 'S:R1@20', 'V5U')
+J('S:j7', 'S:a29', 'PA1', COR['PA1'], ctrl='S:j34')  # contorna o Black Pill pela direita
+J('S:a5', 'P:a13', 'PA8', COR['PA8'], ctrl='S:f1')  # passa por cima, longe do rotulo A1
 
 
 # ==========================================================================
@@ -262,7 +276,15 @@ def verifica():
         usa(w['a'], f"fio{k}({w['rede']})")
         usa(w['b'], f"fio{k}({w['rede']})")
 
-    # Corpos deitados e fios nus nao podem passar sobre furos ocupados
+    # Corpos grandes (indutor, Black Pill) tapam furos: nada pode usar esses furos
+    cobertos = {}
+    for p in parts:
+        for h in p.get('cobre', []):
+            cobertos[h] = p['nome']
+            if h in usados:
+                erros.append(f"{h} ({usados[h]}) fica embaixo de {p['nome']}")
+
+    # Corpos deitados e fios nus nao podem passar sobre furos ocupados ou tapados
     def furos_sob(a, b):
         (x1, y1), (x2, y2) = xy(a), xy(b)
         sob = set()
@@ -270,7 +292,7 @@ def verifica():
         for k in range(1, n):
             t = k / n
             x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-            for h in usados:
+            for h in list(usados) + list(cobertos):
                 hx, hy = xy(h)
                 if math.hypot(hx - x, hy - y) < 0.35 * U and h not in (a, b):
                     sob.add(h)
@@ -280,11 +302,11 @@ def verifica():
         if p['tipo'] in ('R', 'Z', 'Cf', 'Cc') and len(p['pinos']) == 2 and not p.get('sobre_ci'):
             a, b = p['pinos'][0][0], p['pinos'][1][0]
             for h in furos_sob(a, b):
-                erros.append(f"corpo de {p['nome']} passa sobre {h} ({usados[h]})")
+                erros.append(f"corpo de {p['nome']} passa sobre {h} ({usados.get(h) or cobertos[h]})")
     for w in wires:
         if w['tipo'] == 'nu':
             for h in furos_sob(w['a'], w['b']):
-                erros.append(f"fio nu {w['a']}-{w['b']} passa sobre {h} ({usados[h]})")
+                erros.append(f"fio nu {w['a']}-{w['b']} passa sobre {h} ({usados.get(h) or cobertos[h]})")
 
     # Nos eletricos
     pai = {}
@@ -348,7 +370,7 @@ def verifica():
         rb = rede_do_grupo.get(gb, ('?',))[0]
         if {ra, rb} != {'GNDS', 'GNDP'}:
             erros.append(f'ponto unico liga {ra} a {rb}')
-        if acha(node_of('P:g35')) != gb:
+        if acha(node_of('P:g41')) != gb:
             erros.append('ponto unico nao chega na fileira do negativo do C de saida')
     # Redes partidas (mensagem unica por rede)
     vistos = set()
@@ -439,7 +461,7 @@ def desenha_placas():
                 x, y = x0 + cx * U, Y0 + (r - 0.5) * U
                 add(f'<rect x="{x - 2.2:.1f}" y="{y - 2.2:.1f}" width="4.4" height="4.4" fill="#555"/>')
             if r % 5 == 0 or r == 1:
-                texto(x0 + 8.6 * U, Y0 + (r - 0.5) * U + 3, str(r), 7, '#999')
+                texto(x0 + CANAL * U, Y0 + (r - 0.5) * U + 3, str(r), 7, '#999')
         for c in 'abcdefghij':
             texto(x0 + COLX[c] * U, Y0 - 0.9 * U, c, 8, '#bbb')
         nome = 'PLACA S — SINAL' if b == 'S' else 'PLACA P — POTÊNCIA'
@@ -455,10 +477,11 @@ REGIOES = [  # (placa, col0, fil0, col1, fil1, cor, numero, descricao)
     ('P', 'a', 2, 'f', 5, '#ff8c00', '1', 'L7805 e capacitores (bloco 1)'),
     ('P', 'a', 8, 'j', 22, '#2ca02c', '2', '6N137, Q1, Q2, gate (bloco 2)'),
     ('P', 'a', 22, 'e', 31, '#d62728', '3', 'IRF9530, FCH20A20, 470 µF (bloco 3)'),
-    ('P', 'a', 34, 'j', 41, '#8c564b', '4', 'C de saída, carga, divisor (3 e 4a)'),
-    ('S', 'a', 17, 'e', 37, '#17becf', '5', 'Offset 0,39 V (LM324 C) e saída PA1'),
-    ('S', 'f', 23, 'j', 32, '#9467bd', '6', 'Sallen-Key (LM324 B)'),
-    ('S', 'f', 34, 'j', 46, '#1f77b4', '7', 'Subtrator (LM324 A)'),
+    ('P', 'a', 33, 'j', 47, '#8c564b', '4', 'Indutor, C de saída, carga, divisor (3 e 4a)'),
+    ('S', 'a', 1, 'j', 20, '#0b3d91', '5', 'Black Pill: 5 V, 3,3 V, GND, PA1, PA8 (bloco 5)'),
+    ('S', 'a', 23, 'e', 43, '#17becf', '6', 'Offset 0,39 V (LM324 C) e saída PA1'),
+    ('S', 'f', 29, 'j', 38, '#9467bd', '7', 'Sallen-Key (LM324 B)'),
+    ('S', 'f', 40, 'j', 52, '#1f77b4', '8', 'Subtrator (LM324 A)'),
 ]
 
 
@@ -493,6 +516,9 @@ def desenha_jumper(w):
     L = math.hypot(dx, dy) or 1
     k = w['curva'] * L
     cx, cy = mx - dy / L * k, my + dx / L * k
+    if w.get('ctrl'):
+        cx, cy = xy(w['ctrl'])
+        cx += 0.5 * U
     cor = w['cor']
     add(f'<path d="M{x1:.1f},{y1:.1f} Q{cx:.1f},{cy:.1f} {x2:.1f},{y2:.1f}" fill="none" stroke="#000" '
         f'stroke-opacity="0.35" stroke-width="4.6" stroke-linecap="round"/>')
@@ -511,6 +537,10 @@ def perna(x1, y1, x2, y2):
 
 def desenha_parte(p):
     t = p['tipo']
+    if t == 'BP':
+        return desenha_bp(p)
+    if t == 'IND':
+        return desenha_ind(p)
     pts = [xy(h) for h, _, _ in p['pinos']]
     if t in ('R', 'Z', 'Cf', 'Cc', 'Ce'):
         (x1, y1), (x2, y2) = pts
@@ -605,29 +635,65 @@ def desenha_parte(p):
         texto(x, ya - 3, f"{p['nome']} {p['val']}", 7.2, '#111', fundo=True, peso='bold')
 
 
+def desenha_bp(p):
+    xs = [xy(h)[0] for h, _, _ in p['pinos']]
+    ys = [xy(h)[1] for h, _, _ in p['pinos']]
+    xa, xb = min(xs) - 1.1 * U, max(xs) + 1.1 * U
+    ya, yb = min(ys) - 0.6 * U, max(ys) + 0.6 * U
+    xm = (xa + xb) / 2
+    add(f'<rect x="{xa:.1f}" y="{ya:.1f}" width="{xb - xa:.1f}" height="{yb - ya:.1f}" rx="4" fill="#1d3f8f" '
+        f'fill-opacity="0.96" stroke="#0b1d4a"/>')
+    # USB-C saindo pela borda de cima da protoboard
+    add(f'<rect x="{xm - 15:.1f}" y="{ya - 14:.1f}" width="30" height="20" rx="4" fill="#c9c9c9" stroke="#777"/>')
+    texto(xm, ya - 1, 'USB-C', 7, '#333', peso='bold')
+    # CI e botoes
+    add(f'<rect x="{xm - 14:.1f}" y="{ya + 6.2 * U:.1f}" width="28" height="28" fill="#111" stroke="#000" '
+        f'transform="rotate(45 {xm:.1f} {ya + 6.2 * U + 14:.1f})"/>')
+    texto(xm, ya + 6.2 * U + 17, 'F411', 7, '#ccc', peso='bold')
+    for k, t in enumerate(('BOOT0', 'NRST')):
+        add(f'<rect x="{xm - 15 + k * 18:.1f}" y="{ya + 2.4 * U:.1f}" width="12" height="9" rx="1" fill="#ddd" stroke="#888"/>')
+        texto(xm - 9 + k * 18, ya + 2.4 * U - 3, t, 5.5, '#cdd8f5')
+    texto(xm, ya + 10.6 * U, 'Black Pill', 9.5, '#fff', peso='bold')
+    texto(xm, ya + 11.4 * U, 'F411', 9.5, '#fff', peso='bold')
+    texto(xm, ya + 12.4 * U, 'serigrafia:', 6.5, '#cdd8f5')
+    texto(xm, ya + 13.0 * U, 'confira os', 6.5, '#cdd8f5')
+    texto(xm, ya + 13.6 * U, 'nomes', 6.5, '#cdd8f5')
+    # conector SWD na ponta de baixo
+    for k in range(4):
+        add(f'<rect x="{xm - 15 + k * 8:.1f}" y="{yb - 9:.1f}" width="5" height="5" fill="#d4af37"/>')
+    texto(xm, yb - 12, 'SWD (ST-Link)', 6, '#cdd8f5')
+    importantes = {'A8', 'A1', '5V', 'G', '3V3'}
+    for (x, y), (h, rede, rot) in zip(zip(xs, ys), p['pinos']):
+        usado = not rede.startswith('NC')
+        add(f'<rect x="{x - 3:.1f}" y="{y - 3:.1f}" width="6" height="6" fill="{"#ffd54a" if usado else "#d4af37"}" '
+            f'stroke="#6b5200" stroke-width="0.6"/>')
+        esq = x < xm
+        texto(x + (6 if esq else -6), y + 2.5, rot, 6.6 if usado else 6, '#fff' if usado else '#9fb3e0',
+              'start' if esq else 'end', 'bold' if usado else 'normal')
+
+
+def desenha_ind(p):
+    (x1, y1), (x2, y2) = [xy(h) for h, _, _ in p['pinos']]
+    xa, xb = x1 - 1.45 * U, x2 + 1.45 * U
+    ya, yb = y1 - 0.5 * U, y1 + 5.5 * U
+    add(f'<rect x="{xa:.1f}" y="{ya:.1f}" width="{xb - xa:.1f}" height="{yb - ya:.1f}" rx="5" fill="#3a2a1a" '
+        f'fill-opacity="0.95" stroke="#1a1008" stroke-width="1.2"/>')
+    cx, cy = (xa + xb) / 2, (ya + yb) / 2 + 0.25 * U
+    r = min(xb - xa, yb - ya) / 2 - 4
+    add(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="#b8732e" stroke="#5a3410" stroke-width="2"/>')
+    for k in range(28):
+        ang = 2 * math.pi * k / 28
+        add(f'<line x1="{cx + 0.42 * r * math.cos(ang):.1f}" y1="{cy + 0.42 * r * math.sin(ang):.1f}" '
+            f'x2="{cx + r * math.cos(ang):.1f}" y2="{cy + r * math.sin(ang):.1f}" stroke="#7a4512" stroke-width="1.1"/>')
+    add(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{0.42 * r:.1f}" fill="#3a2a1a"/>')
+    for (x, y), (_, _, rot) in zip(((x1, y1), (x2, y2)), p['pinos']):
+        add(f'<rect x="{x - 3.2:.1f}" y="{y - 3.2:.1f}" width="6.4" height="6.4" fill="#ffd54a" stroke="#6b5200" stroke-width="0.6"/>')
+    texto(cx, cy + 3, 'L', 11, '#fff', peso='bold')
+    texto(xb + 4, ya + 1.6 * U, 'L 17,71 mH', 8, '#111', 'start', 'bold', fundo=True)
+    texto(xb + 4, ya + 2.3 * U, '(tapa 6 x 5 furos)', 7, '#333', 'start', fundo=True)
+
+
 def desenha_externos():
-    # Black Pill
-    add(f'<rect x="{BPX}" y="{BPY - 20}" width="150" height="{36 * U}" rx="6" fill="#1d3f8f" stroke="#0b1d4a"/>')
-    texto(BPX + 75, BPY - 4, 'Black Pill F411', 11, '#fff', peso='bold')
-    texto(BPX + 75, BPY + 9, '(fora da protoboard,', 8, '#cdd8f5')
-    texto(BPX + 75, BPY + 19, 'alimentada pelo USB-C)', 8, '#cdd8f5')
-    for k, (x, y, rede) in ext_pins.items():
-        if not k.startswith('BP.'):
-            continue
-        add(f'<rect x="{x - 8:.1f}" y="{y - 3:.1f}" width="8" height="6" fill="#d4af37"/>')
-        texto(x - 12, y + 3, k[3:] + ('  (PA1)' if k == 'BP.A1' else '  (PA8)' if k == 'BP.A8' else ''), 9, '#fff', 'end', 'bold')
-    texto(BPX + 75, BPY + 36 * U - 40, 'ST-Link no SWD', 8, '#cdd8f5')
-    texto(BPX + 75, BPY + 36 * U - 30, '(só para gravar)', 8, '#cdd8f5')
-    # Indutor
-    x1, y1, _ = ext_pins['L.1']
-    x2, y2, _ = ext_pins['L.2']
-    cx = (x1 + x2) / 2
-    add(f'<circle cx="{cx:.1f}" cy="{y1 + 34:.1f}" r="30" fill="#8b5a2b" stroke="#4a2c10" stroke-width="2"/>')
-    add(f'<circle cx="{cx:.1f}" cy="{y1 + 34:.1f}" r="13" fill="#141414"/>')
-    for x in (x1, x2):
-        add(f'<line x1="{x:.1f}" y1="{y1:.1f}" x2="{cx + (x - cx) * 0.5:.1f}" y2="{y1 + 18:.1f}" stroke="#c87533" stroke-width="2"/>')
-    texto(cx, y1 + 80, 'Indutor 17,71 mH', 9, '#111', peso='bold')
-    texto(cx, y1 + 91, '(fora da placa)', 8, '#555')
     # Resistor de carga
     x1, y1, _ = ext_pins['RL.1']
     x2, y2, _ = ext_pins['RL.2']
@@ -667,7 +733,7 @@ def legenda(x, y):
         ('c', COR['PA8'], 'PA8 (comando da chave)'),
         ('c', COR['PA1'], 'PA1 (ADC)'),
         ('c', COR['SINAL'], 'sinais do CCS'),
-        ('c', COR['POT'], 'indutor e carga'),
+        ('c', COR['POT'], 'carga (resistor de 10 W)'),
         ('s', ''),
         ('b', 'Trilhos'),
         ('t', 'Placa P: esquerda = terra pot. | E;'),
@@ -680,14 +746,15 @@ def legenda(x, y):
         ('b', 'Terras'),
         ('t', 'Terra de potência e terra de sinal só se'),
         ('t', '  encontram no jumper azul "PONTO ÚNICO",'),
-        ('t', '  na fileira do negativo do C de saída (35).'),
+        ('t', '  na fileira do negativo do C de saída (41).'),
         ('s', ''),
         ('b', 'Ordem de montagem (roteiro)'),
         ('t', '1  L7805 + capacitores (fileiras 2–5)'),
         ('t', '2  6N137, Q1, Q2, MOSFET (8–31)'),
         ('t', '3  diodo, 470 µF, saída e carga'),
         ('t', '4  CCS na placa S (sem o Buck ligado)'),
-        ('t', '5  Black Pill; 6  ponto único e jumpers'),
+        ('t', '5  Black Pill (fileiras 1–20 da placa S);'),
+        ('t', '6  ponto único e jumpers'),
         ('t', '   entre as placas (PA8, divisor, Ri).'),
         ('s', ''),
         ('b', 'Cuidados'),
@@ -696,6 +763,10 @@ def legenda(x, y):
         ('t', '  catodo (nó de chaveamento): não encostar.'),
         ('t', '• LM324 com o chanfro para BAIXO.'),
         ('t', '• Fonte com limite de corrente (0,6 A).'),
+        ('t', '• Black Pill: USB-C para fora da placa;'),
+        ('t', '  conferir 5V, G, 3V3, A1, A8 na serigrafia.'),
+        ('t', '• Indutor: pino 1 (e33) no nó de chaveamento,'),
+        ('t', '  pino 2 (f33) na saída; corpo para baixo.'),
     ]
     yy = y
     for it in linhas:
