@@ -235,7 +235,7 @@ BP_ESQ = ['B12', 'B13', 'B14', 'B15', 'A8', 'A9', 'A10', 'A11', 'A12', 'A15',
           'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', '5V', 'G', '3V3']
 BP_DIR = ['VB', 'C13', 'C14', 'C15', 'R', 'A0', 'A1', 'A2', 'A3', 'A4',
           'A5', 'A6', 'A7', 'B0', 'B1', 'B2', 'B10', '3V3', 'G', '5V']
-BP_REDE_ESQ = {'A8': 'PA8', 'G': 'GNDS', '3V3': 'V33'}
+BP_REDE_ESQ = {'A8': 'PA8', 'A9': 'PA9', 'G': 'GNDS', '3V3': 'V33'}
 BP_REDE_DIR = {'A1': 'PA1', 'G': 'GNDS', '5V': 'V5U'}
 bp = []
 for k, n in enumerate(BP_ESQ):
@@ -250,6 +250,15 @@ nu('S:i19', 'S:R2@19', 'GNDS')
 nu('S:j20', 'S:R1@20', 'V5U')
 J('S:j7', 'S:a29', 'PA1', COR['PA1'], ctrl='S:j34')  # contorna o Black Pill pela direita
 J('S:a5', 'P:a13', 'PA8', COR['PA8'], ctrl='S:f1')  # passa por cima, longe do rotulo A1
+
+# Filtro RC da referencia (PA9), so para ver o Sinal 1 no osciloscopio (bloco 5 da bancada).
+# Usa as pecas que sobram do carrinho: 15k, 10 nF (103), 150k, 1 nF (102).
+J('S:a6', 'S:a53', 'PA9', COR['SINAL'], ctrl='S:L2@30')
+R('Rr1', '15k', 'S:b53', 'PA9', 'S:b57', 'REFX')
+C('Cr1', '10 nF', 'S:c57', 'REFX', 'S:c59', 'GNDS', tipo='Cf', etq='esq')
+nu('S:a59', 'S:L1@59', 'GNDS')
+R('Rr2', '150k', 'S:d57', 'REFX', 'S:d61', 'REFY')
+C('Cr2', '1 nF', 'S:b61', 'REFY', 'S:b59', 'GNDS', tipo='Cf')
 
 
 # ==========================================================================
@@ -482,6 +491,7 @@ REGIOES = [  # (placa, col0, fil0, col1, fil1, cor, numero, descricao)
     ('S', 'a', 23, 'e', 43, '#17becf', '6', 'Offset 0,39 V (LM324 C) e saída PA1'),
     ('S', 'f', 29, 'j', 38, '#9467bd', '7', 'Sallen-Key (LM324 B)'),
     ('S', 'f', 40, 'j', 52, '#1f77b4', '8', 'Subtrator (LM324 A)'),
+    ('S', 'a', 53, 'e', 61, '#7f7f7f', '9', 'Filtro RC do PA9 (só teste do bloco 5)'),
 ]
 
 
@@ -814,7 +824,7 @@ def main():
     add(f'<rect width="100%" height="100%" fill="#fafafa"/>')
     texto(20, 30, 'Conversor Buck — montagem na protoboard dupla EPB0056', 17, '#111', 'start', 'bold')
     texto(20, 48, 'Gerado por docs/protoboard/gera_protoboard.py (confere as ligações automaticamente). '
-          'Valores e ligações: docs/roteiro_montagem.md.', 9, '#555', 'start')
+          'Ligações: docs/roteiro_montagem.md; testes: docs/roteiro_bancada.md.', 9, '#555', 'start')
     desenha_placas()
     regioes()
     for w in wires:

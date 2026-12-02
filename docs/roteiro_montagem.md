@@ -1,37 +1,45 @@
-# Roteiro de montagem e testes na bancada
+# Roteiro de montagem
 
-Montar um bloco por vez e só passar ao próximo quando a verificação bater. Anotar os valores medidos nos espaços `____`; eles entram no artigo e na calibração.
+O que vai em cada furo, como os terras se ligam e o que conferir antes de energizar. Os testes com o circuito ligado estão no [roteiro de bancada](roteiro_bancada.md).
 
-Os blocos 1 a 4 não precisam de firmware: o PWM vem do gerador de funções. Os blocos 5 e 6 precisam do firmware do Black Pill (ainda a escrever).
+**Situação (2026-12-02):** circuito inteiro montado na protoboard dupla, seguindo a imagem abaixo. Falta a [conferência antes de energizar](#conferência-antes-de-energizar).
 
-| Bloco | O que é | Precisa de |
+## A protoboard
+
+A disposição furo por furo (peças, fios de cobre nu e jumpers) está em [protoboard/protoboard.svg](protoboard/protoboard.svg). Ela é gerada por [protoboard/gera_protoboard.py](protoboard/gera_protoboard.py), que confere se cada pino caiu no nó certo, se nenhum furo tem duas pernas e se nada passa por baixo do indutor ou do Black Pill.
+
+- **Placa S (esquerda), sinal:** Black Pill encaixado nas fileiras 1 a 20 (pinos nas colunas c e g, USB-C para fora da placa) e, abaixo, o CCS no LM324. Trilhos: terra de sinal e 3,3 V à esquerda; 5 V do USB e terra de sinal à direita.
+- **Placa P (direita), potência:** L7805, acionamento, MOSFET e diodo, indutor atravessando o canal (fileiras 33 a 38) e saída. Trilhos: terra de potência e E à esquerda; 5 V do L7805 e terra de potência à direita. A fonte entra pelos bornes Va (+E) e GND (−E) do kit.
+- **Fora da placa:** só o resistor de carga de 46,6 Ω / 10 W, porque esquenta.
+
+| Nº na imagem | Bloco | Onde |
 |---|---|---|
-| 0 | Medir e identificar as peças | Multímetro, LCR |
-| 1 | Fonte de 5 V do acionamento (L7805) | Fonte de bancada |
-| 2 | Acionamento: 6N137 + BC547 + IRF9530 | Fonte, gerador, osciloscópio |
-| 3 | Estágio de potência (Buck em malha aberta) | Fonte, gerador, osciloscópio |
-| 4 | CCS sozinho | Black Pill só como fonte de 3,3 V e 5 V, fonte de bancada, gerador |
-| 5 | Black Pill: referência, PWM e ADC | Firmware |
-| 6 | Tudo junto | Firmware |
+| 1 | L7805 e capacitores | P, fileiras 2–5 |
+| 2 | 6N137, Q1, Q2 e gate | P, fileiras 8–22 |
+| 3 | IRF9530, FCH20A20, 470 µF + 1 µF de entrada | P, fileiras 22–31 |
+| 4 | Indutor, C de saída, carga, divisor | P, fileiras 33–47 |
+| 5 | Black Pill | S, fileiras 1–20 |
+| 6 | Offset 0,39 V (LM324 C) e saída para o PA1 | S, fileiras 23–43, lado esquerdo |
+| 7 | Sallen-Key (LM324 B) | S, fileiras 29–38, lado direito |
+| 8 | Subtrator (LM324 A) | S, fileiras 40–52, lado direito |
+| 9 | Filtro RC do PA9 (só para o teste da referência) | S, fileiras 53–61, lado esquerdo |
 
+### Peças que a bancada tira e põe
 
-A disposição de cada peça na protoboard dupla EPB0056 (furo por furo, fios de cobre nu e jumpers) está em [protoboard/protoboard.svg](protoboard/protoboard.svg). Ela é gerada por [protoboard/gera_protoboard.py](protoboard/gera_protoboard.py), que também confere se todas as ligações batem com o circuito. Placa S (esquerda) = sinal: Black Pill encaixado nas fileiras 1 a 20, com o USB-C para fora da placa, e o CCS logo abaixo. Placa P (direita) = potência: L7805, acionamento, chave, indutor encaixado atravessando o canal nas fileiras 33 a 38, e a saída. Os números 1 a 7 nas placas marcam grupos de peças; a legenda da imagem diz a que bloco cada um pertence. Só o resistor de carga de 10 W fica fora da placa, ligado por jumpers, porque esquenta.
+O circuito fica montado; para testar um bloco por vez basta tirar e pôr estes itens:
 
-Os valores esperados em cada ponto, simulados com o circuito completo (opto, transistores, LM324 e firmware), estão em [circuito_completo_simulink.md](circuito_completo_simulink.md).
-
-## Regras de segurança
-
-- **Fonte de bancada sempre com limite de corrente.** Use 0,1 A nos blocos 1 e 2 e 0,6 A no bloco 3.
-- **Desligar a fonte antes de mexer na protoboard.**
-- **Resistor de carga de 46,6 Ω / 10 W:**
-  - Com Vo = 18 V ele dissipa 7 W e fica **muito quente**: não encostar e manter longe dos fios.
-  - Não deixar Vo acima de ~20 V por mais que alguns segundos.
-- **Osciloscópio:** o terra da ponta é o terra da tomada. O jacaré só vai num **terra** (nunca em E, no source do MOSFET ou no dreno). Para ver o VGS, medir gate e source em dois canais e usar a função CH1 − CH2. Qual terra usar em cada bloco está na tabela abaixo.
-- **Terras:** o terra do Black Pill e o terra de potência se ligam em **um único ponto**: o negativo do capacitor de saída. Até o bloco 6 eles ficam separados; quem liga o PA8 ao acionamento é o 6N137.
+| Item | Onde | Para quê |
+|---|---|---|
+| Indutor | P: pinos em e33 e f33 | Sai no bloco 2 (no lugar dele entra um resistor de teste) e no bloco 4 (isola a saída) |
+| Jumper do PA8 | S:a5 → P:a13 | Solto da ponta P:a13 nos blocos 2 e 3, quando o PWM vem do gerador |
+| Jumpers da carga | P:i40 e P:i41 | Soltos no bloco 4, quando a fonte faz o papel de Vo |
+| Jumper do ponto único | S: trilho direito, fileira 41 → P:c41 | Solto só no teste do shunt (3d) |
+| Fio nu j41 → trilho | P: j41 até o trilho direito na fileira 41 | Trocado por um shunt de 1 Ω no teste 3d |
+| Jumper roxo do Sallen-Key | S:h45 → S:f29 | Solto no teste em frequência (4b) |
 
 ## Terras e referências
 
-São **dois terras**, com barramentos separados na protoboard, e **uma única ligação** entre eles no bloco 6:
+São **dois terras**, com trilhos separados, que se encontram em **um único ponto**: o jumper azul "PONTO ÚNICO", na fileira 41 da placa P, onde está o negativo do C de saída.
 
 ```
             TERRA DE SINAL (GND do Black Pill)          TERRA DE POTÊNCIA (negativo da fonte E)
@@ -40,13 +48,12 @@ São **dois terras**, com barramentos separados na protoboard, e **uma única li
  6N137: pino 3 (catodo do LED), R_PD 10 kΩ             L7805 (pino 2) e seus 10 µF + 100 nF
  LM324: pino 11; Rb do subtrator; C2 do Sallen-Key     6N137: pino 5 (+ 100 nF até o pino 8)
  Ry e Ri do offset; pino 12 (ampop D)                  Q1 e Q2: emissores e R_BE de 10 kΩ
-                                                       FCH20A20: ânodos
+ Filtro do PA9                                         FCH20A20: ânodos
                                                        C de saída (−) e carga (−)
                                                        Divisor: pé do R2 1 kΩ
                                                        Subtrator: entrada "terra de potência" (Ri)
                   │                                                │
-                  └──────── um fio, só no bloco 6 ────────── negativo do C de saída
-                                                              (ponto único)
+                  └──────────── jumper PONTO ÚNICO ────────── negativo do C de saída (P, fileira 41)
 ```
 
 | Tensão | Gerada por | Medida em relação a | Alimenta |
@@ -55,29 +62,14 @@ São **dois terras**, com barramentos separados na protoboard, e **uma única li
 | 5 V do acionamento | L7805 | terra de potência | 6N137 (pinos 8 e 7), R_P e R_P2 |
 | 5 V do Black Pill | USB | terra de sinal | LM324 (pino 4) |
 | 3,3 V do Black Pill | regulador da placa | terra de sinal | offset do CCS (Rx); também é a referência do ADC |
-| Vo | o Buck | terra de potência | entrada do divisor |
+| Vo | o Buck | terra de potência | carga e divisor |
 | PA1 (v_ADC) | saída do CCS | terra de sinal | ADC |
 
 Por que funciona assim:
 
 - **O 6N137 atravessa a fronteira do PA8:** o LED fica no lado de sinal e a saída no lado de potência. Nenhum fio de comando liga um terra ao outro.
-- **O subtrator atravessa a fronteira da medida:** ele recebe o ponto médio do divisor e o terra de potência por dois fios e entrega a diferença em relação ao terra de sinal. Assim a queda de tensão nos fios de potência (corrente de até ~0,4 A com picos no chaveamento) não entra na medida.
+- **O subtrator atravessa a fronteira da medida:** ele recebe o ponto médio do divisor e o terra de potência por dois fios e entrega a diferença em relação ao terra de sinal. A queda nos fios de potência (até ~0,4 A, com picos no chaveamento) não entra na medida.
 - **O ponto único:** os dois terras precisam estar no mesmo potencial em CC, senão o subtrator sai da faixa. Ligando só no negativo do C de saída, a corrente de potência não passa pelo fio do terra de sinal.
-
-Onde prender o jacaré do osciloscópio:
-
-| Bloco | Jacaré em |
-|---|---|
-| 1, 2 e 3 | terra de potência |
-| 4 e 5 (sem potência) | terra de sinal |
-| 6 | só no ponto único (negativo do C de saída) ou no terra de potência; **nunca** no GND do Black Pill |
-
-Cuidados com a tomada:
-
-- **Nos blocos 2 e 3** o terra do gerador (BNC) e o do osciloscópio são os dois o terra da tomada. Com o gerador no terra de sinal e o jacaré no terra de potência, os dois terras ficam ligados pela tomada. Isso não estraga nada, só não é a separação de verdade: ela vale a partir do bloco 6, com o PA8.
-- **No bloco 6**, prender o jacaré no GND do Black Pill cria uma segunda ligação entre os terras (pela tomada, se o notebook estiver no carregador com terra), e a corrente de potência passa a dividir caminho com o fio de sinal.
-- **Fonte de bancada:** não usar o borne verde de terra (⏚). Só o + e o −.
-- **Eletrolíticos:** confira a polaridade (faixa = negativo) antes de ligar.
 
 ## Pinagens (conferir sempre no datasheet do fabricante da peça)
 
@@ -87,255 +79,74 @@ Cuidados com a tomada:
 | FCH20A20 (TO-220, Schottky duplo, catodo comum) | 1 Ânodo, 2 Catodo (e a aba), 3 Ânodo |
 | L7805 (TO-220, letras para você) | 1 Entrada, 2 GND, 3 Saída |
 | BC547 (face plana para você, pernas para baixo) | C, B, E (esquerda → direita) |
-| 6N137 (DIP-8, marca do pino 1 à esquerda em cima) | 2 ânodo do LED, 3 catodo do LED, 5 GND, 6 saída, 7 enable, 8 VCC (1 e 4 sem ligação) |
-| LM324 (DIP-14) | 4 VCC, 11 GND; ampop A: 1 saída, 2 (−), 3 (+); B: 7 saída, 6 (−), 5 (+); C: 8 saída, 9 (−), 10 (+); D: 14 saída, 13 (−), 12 (+) |
-| Zener 15 V | Faixa = catodo |
+| 6N137 (DIP-8) | 2 ânodo do LED, 3 catodo do LED, 5 GND, 6 saída, 7 enable, 8 VCC (1 e 4 sem ligação) |
+| LM324 (DIP-14, montado com o chanfro para baixo) | 4 VCC, 11 GND; ampop A: 1 saída, 2 (−), 3 (+); B: 7 saída, 6 (−), 5 (+); C: 8 saída, 9 (−), 10 (+); D: 14 saída, 13 (−), 12 (+) |
+| Zener 15 V | Faixa = catodo (vai no lado do E) |
+| Black Pill F411 (USB-C para cima) | Esquerda, de cima para baixo: B12 … A8 (5ª), A9 (6ª) … 5V, G, 3V3. Direita: VB, C13, C14, C15, R, A0, A1 (7ª) … 3V3, G, 5V |
+| Indutor | Pino 1 (e33) no nó de chaveamento, pino 2 (f33) na saída |
 
----
+## Ligações por bloco
 
-## Bloco 0 — Medir e identificar as peças
-
-| Item | Esperado | Medido |
-|---|---|---|
-| Indutor: L (LCR) | 17,71 mH | ____ |
-| Indutor: resistência | 0,07 Ω | ____ |
-| Os dois capacitores de 4,7 µF (LCR); usar o mais próximo de 4,7 | 4,7 µF ± 20 % | ____ / ____ |
-| Capacitor de 1 µF da saída | 1 µF | ____ |
-| C de saída total (4,7 + 1 em paralelo) | 5,7 µF | ____ |
-| Resistor de carga (só o de potência, sem os 3k9) | 46,6 Ω | 46,6 Ω |
-| Os 8 resistores de 100 kΩ: medir e separar os 4 mais parecidos | 100 kΩ | ____ |
-
-Se o C ou a carga real ficarem longe do esperado, anotar: eu recalculo o ζ.
-
----
-
-## Bloco 1 — Fonte de 5 V do acionamento (L7805)
-
-Montagem:
-
-- **Entrada do L7805:** ligada em E, com 10 µF + 100 nF entre a entrada e o terra de potência.
-- **Saída do L7805:** 10 µF + 100 nF entre a saída e o terra de potência.
-
-Teste: fonte em 24 V com limite de 0,1 A.
-
-| Verificação | Esperado | Medido |
-|---|---|---|
-| Saída do L7805 | 5,0 V (4,8 a 5,2) | ____ |
-| Corrente da fonte, sem carga | < 10 mA | ____ |
-| Saída com E = 18 V e E = 30 V | 5,0 V nos dois | ____ / ____ |
-
----
-
-## Bloco 2 — Acionamento (6N137 → Q1 → Q2 → IRF9530)
-
-Ligações (detalhes e cálculos em [acionamento_chave.md](acionamento_chave.md)):
-
-| De | Para |
-|---|---|
-| Entrada do sinal (gerador; depois o PA8) | R_LED 180 Ω → pino 2 do 6N137 |
-| Entrada do sinal | R_PD 10 kΩ → terra do sinal (terra do gerador; depois o GND do Black Pill) |
-| Pino 3 do 6N137 | terra do sinal |
-| Pinos 8 e 7 do 6N137 | +5 V do L7805 |
-| Pino 5 do 6N137 | terra de potência; 100 nF entre os pinos 8 e 5, colado no CI |
-| Pino 6 do 6N137 | R_P 1 kΩ → +5 V; R_1 4,7 kΩ → base de Q1 |
-| Base de Q1 | R_BE1 10 kΩ → terra de potência; emissor de Q1 no terra de potência |
-| Coletor de Q1 | R_P2 1 kΩ → +5 V; R_B 2,2 kΩ → base de Q2 |
-| Base de Q2 | R_BE2 10 kΩ → terra de potência; emissor de Q2 no terra de potência |
-| Coletor de Q2 | R_C 1,2 kΩ → gate do IRF9530 |
-| Gate do IRF9530 | R_GS 1,5 kΩ → E; zener 15 V com **catodo em E** e ânodo no gate |
-| Source do IRF9530 | E |
-| Dreno do IRF9530 | por enquanto, **resistor de teste de 4,7 kΩ** até o terra de potência (no lugar do Buck) |
-
-### 2a. Estático (sem sinal)
-
-Fonte em 24 V, limite de 0,1 A. Entrada do sinal desconectada.
-
-| Verificação | Esperado | Medido |
-|---|---|---|
-| 5 V do L7805 | 5,0 V | ____ |
-| Pino 6 do 6N137 (LED apagado) | ~5 V | ____ |
-| Coletor de Q1 | ~0,1 V (Q1 conduz) | ____ |
-| Gate do IRF9530 (Q2 cortado) | = E (24 V): **chave desligada** | ____ |
-| Dreno | ~0 V | ____ |
-
-Agora ligar a entrada em 3,3 V CC (a fonte de 3,3 V do Black Pill ou o gerador em nível alto, sempre com o terra do sinal):
-
-| Verificação | Esperado | Medido |
-|---|---|---|
-| Pino 6 do 6N137 (LED aceso) | < 0,6 V | ____ |
-| Coletor de Q1 | ~5 V | ____ |
-| Gate do IRF9530 | ~10,7 V (VGS ≈ −13,3 V) | ____ |
-| Dreno | ≈ E (24 V): **chave ligada** | ____ |
-
-Se a chave ligar com a entrada desconectada, há algo invertido (Q1 ou o 6N137): **parar e conferir**.
-
-### 2b. Com PWM do gerador
-
-Gerador de funções: onda quadrada de **0 a 3,3 V** (amplitude 3,3 Vpp, offset 1,65 V), **10 kHz**, ciclo de 50 %. Conferir no osciloscópio **antes** de ligar no circuito.
-
-| Verificação (osciloscópio) | Esperado | Medido |
-|---|---|---|
-| Pino 6 do 6N137 | quadrada de 0 a 5 V, **invertida** em relação à entrada | ok? ____ |
-| Coletor de Q1 | quadrada de 0 a 5 V, **em fase** com a entrada | ok? ____ |
-| Dreno | quadrada de 0 a E, em fase com a entrada | ok? ____ |
-| Tempo de subida do dreno (ligar) | ≈ 1,4 µs | ____ |
-| Tempo de descida do dreno (desligar) | ≈ 5,7 µs | ____ |
-| Atraso total da entrada até o dreno | alguns µs | ____ |
-
-Os tempos calculados valem para o Buck. Com o resistor de teste de 4,7 kΩ, a descida do dreno pode ser mais lenta, porque só esse resistor descarrega a capacitância do dreno. O que importa aqui é a forma e a polaridade; os tempos se medem de novo no bloco 3.
-
-### 2c. Faixa de E
-
-| E | VGS com a chave ligada (gate − source) | Medido |
-|---|---|---|
-| 18 V | ≈ −10 V | ____ |
-| 24 V | ≈ −13,3 V | ____ |
-| 30 V | −15 V (limitado pelo zener) | ____ |
-
-Mudar o ciclo do gerador para 10 % e 90 % e confirmar que o dreno acompanha. Depois **tirar o resistor de teste de 4,7 kΩ**.
-
----
-
-## Bloco 3 — Estágio de potência (Buck em malha aberta)
-
-Ligações:
-
-| De | Para |
-|---|---|
-| E (+) | source do IRF9530; 470 µF / 50 V + 1 µF entre E e o terra de potência, **perto do MOSFET e do diodo** |
-| Dreno do IRF9530 (nó de chaveamento) | catodo do FCH20A20 (pino do meio); indutor |
-| Ânodos do FCH20A20 (pinos 1 e 3 juntos) | terra de potência |
-| Outra ponta do indutor (= Vo) | capacitor de 4,7 µF (+) e de 1 µF; carga de 46,6 Ω |
-| Negativos de C e da carga | terra de potência (este é o **ponto único de terra**) |
-
-Usar fios curtos e grossos no caminho E → MOSFET → indutor → carga → terra → diodo. Lembrar que cada contato da protoboard aguenta ~1 A.
-
-Os valores esperados vêm da simulação no Simscape com perdas ([etapa02](etapa02_projeto_buck.md)).
-
-### 3a. Primeira energização (tensão baixa)
-
-Gerador em 10 kHz e 50 %. Fonte em **12 V** com limite de 0,3 A. Não usar menos de ~10 V, porque abaixo disso o L7805 não regula e o VGS não liga o MOSFET direito.
-
-| Verificação | Esperado | Medido |
-|---|---|---|
-| Vo (multímetro) | ~5,7 V | ____ |
-| Corrente da fonte (Buck + ~23 mA do acionamento) | ~90 mA | ____ |
-| Algo esquentando? | nada | ____ |
-
-### 3b. Pontos de operação
-
-Fonte com limite de 0,6 A. Medir Vo no multímetro e o ripple de Vo no osciloscópio (acoplamento AC).
-
-| E | d (gerador) | Vo ideal | Vo esperado com perdas | Vo medido | Ripple de Vo esperado |
-|---|---|---|---|---|---|
-| 24 V | 0,25 | 6,0 V | 5,6 V | ____ | ~60 mV pp |
-| 24 V | 0,50 | 12,0 V | 11,7 V | ____ | ~75 mV pp |
-| 24 V | 0,75 | 18,0 V | 17,7 V | ____ | ~55 mV pp |
-| 30 V | 0,60 | 18,0 V | 17,7 V | ____ | ~90 mV pp |
-| 18 V | 0,50 | 9,0 V | 8,7 V | ____ | ~60 mV pp |
-
-- **Nó de chaveamento (dreno):** a onda deve ser quadrada, de ~−0,5 V (diodo conduzindo) a ~E. Se aparecer patamar intermediário, a corrente está zerando (condução descontínua): não deveria acontecer.
-- **Resistor de carga:** não deixar mais de 1 minuto nos casos de 18 V; esperar esfriar entre um e outro.
-
-### 3c. Resposta ao degrau (opcional, bom para o artigo)
-
-Gerador em modo burst ou alternando o ciclo entre 25 % e 75 %, com E = 24 V. Ver Vo no osciloscópio: sobe de ~6 para ~18 V com **sobressinal de ~10 %** e acomodação em ~2 ms (ζ = 0,60).
-
-| Verificação | Esperado | Medido |
-|---|---|---|
-| Sobressinal | ~10 % | ____ |
-| Tempo de subida (10–90 %) | ~0,59 ms | ____ |
-
-### 3d. Saturação do indutor
-
-Separar o terra de potência em dois lados e ligar um resistor shunt de 1 Ω entre eles:
-
-- **Lado 1:** negativo da fonte, negativo dos capacitores de entrada e ânodos do diodo.
-- **Lado 2:** negativo do C de saída e da carga.
-
-Pelo shunt passa exatamente i_L. Ponta sobre o shunt, com o jacaré no lado 1; o sinal aparece invertido, e 1 V na tela equivale a 1 A. Com E = 24 V e d = 0,75 (0,39 A): a corrente deve ser um triângulo com **rampas retas**. Se a rampa de subida entortar para cima, o núcleo está saturando: anotar a corrente.
-
-Teste de 0,64 A (E = 30 V, d = 1): **só por 2 a 3 segundos**, porque a carga dissipa ~19 W. Tirar o shunt depois.
-
----
-
-## Bloco 4 — CCS sozinho (sem o Buck ligado)
-
-Alimentação:
-
-- **LM324:** 5 V do Black Pill (pino 5V, via USB). 100 nF entre os pinos 4 e 11, colado no CI.
-- **Offset:** usa o 3,3 V do Black Pill.
-- **Terra de sinal:** GND do Black Pill.
-
-Ligações (valores do catálogo; "+" quer dizer em série):
+"+" quer dizer em série. Os furos exatos estão na imagem.
 
 | Bloco | Ligações |
 |---|---|
-| Divisor | Entrada "Vo" → R1 = **10 kΩ + 1 kΩ** → ponto médio → R2 = 1 kΩ → "terra de potência" |
-| Subtrator (ampop A) | Ponto médio → Ra 100 kΩ → (+) pino 3; Rb 100 kΩ do pino 3 ao terra de sinal. "Terra de potência" → Ri = **100 kΩ + 820 Ω + 82 Ω** → (−) pino 2; Rf 100 kΩ do pino 2 ao pino 1 (saída) |
-| Sallen-Key (ampop B) | Pino 1 → R 1,5 kΩ → nó X → R 1,5 kΩ → (+) pino 5. C1 = **220 nF** do nó X ao pino 7 (saída). C2 = **22 nF** do pino 5 ao terra de sinal. Pino 6 ligado ao pino 7 |
-| Offset (ampop C) | Pino 7 → Ra 10 kΩ → (+) pino 10. Divisor do 3,3 V: Rx = **6,8 kΩ + 680 Ω** até um nó; Ry 1 kΩ desse nó ao terra de sinal. Desse nó → Rb = **8,2 kΩ + 820 Ω** → pino 10. (−) pino 9: Ri 10 kΩ ao terra de sinal e Rf 10 kΩ ao pino 8 (saída) |
-| Saída para o ADC | Pino 8 → 100 Ω → PA1 (no bloco 4 só medir o pino 8) |
-| Ampop D (pinos 12, 13 e 14) | Não usado: pino 12 no terra de sinal e pino 13 ligado ao 14 |
+| 1. L7805 | Entrada em E, com 10 µF + 100 nF até o terra de potência. Saída com 10 µF + 100 nF até o terra de potência; a saída alimenta o trilho de 5 V da placa P |
+| 2. Entrada do opto | PA8 → R_LED 180 Ω → pino 2 do 6N137. R_PD 10 kΩ do PA8 ao terra de sinal. Pino 3 no terra de sinal |
+| 2. Saída do opto | Pinos 8 e 7 no 5 V do L7805; pino 5 no terra de potência; 100 nF entre 8 e 5. Pino 6: R_P 1 kΩ → 5 V e R_1 4,7 kΩ → base de Q1 |
+| 2. Q1 e Q2 | Base de Q1: R_BE1 10 kΩ ao terra de potência. Coletor de Q1: R_P2 1 kΩ → 5 V e R_B 2,2 kΩ → base de Q2. Base de Q2: R_BE2 10 kΩ ao terra. Emissores no terra de potência. Coletor de Q2: R_C 1,2 kΩ → gate |
+| 2. Gate | R_GS 1,5 kΩ do gate ao E; zener 15 V com catodo em E e ânodo no gate |
+| 3. Chave e diodo | Source do IRF9530 em E; 470 µF / 50 V + 1 µF entre E e o terra de potência. Dreno (nó de chaveamento) no catodo do FCH20A20 (pino do meio) e no pino 1 do indutor. Ânodos (pinos 1 e 3) no terra de potência |
+| 4. Saída | Pino 2 do indutor = Vo: 4,7 µF (+) e 1 µF até a fileira do terra de saída (41), que vai ao trilho de terra de potência. Carga de 46,6 Ω entre Vo e a fileira 41 |
+| 4. Divisor | Vo → R1 = 10 kΩ + 1 kΩ → ponto médio → R2 = 1 kΩ → fileira 41 |
+| 5. Black Pill | 5V (direita) → trilho de 5 V USB; G (os dois lados) → trilhos de terra de sinal; 3V3 (esquerda) → trilho de 3,3 V; A8 → jumper para a entrada do opto; A1 → jumper para o 100 Ω do CCS; A9 → jumper para o filtro do bloco 9 |
+| 8. Subtrator (ampop A) | Ponto médio → Ra 100 kΩ → (+) pino 3; Rb 100 kΩ do pino 3 ao terra de sinal. Fileira 41 da placa P ("terra de potência") → Ri = 100 kΩ + 820 Ω + 82 Ω → (−) pino 2; Rf 100 kΩ do pino 2 ao pino 1 |
+| 7. Sallen-Key (ampop B) | Pino 1 → 1,5 kΩ → nó X → 1,5 kΩ → (+) pino 5. C1 = 220 nF do nó X ao pino 7. C2 = 22 nF do pino 5 ao terra de sinal. Pino 6 no pino 7 |
+| 6. Offset (ampop C) | Pino 7 → Ra 10 kΩ → (+) pino 10. Rx = 6,8 kΩ + 680 Ω do 3,3 V a um nó; Ry 1 kΩ desse nó ao terra. Desse nó → Rb = 8,2 kΩ + 820 Ω → pino 10. (−) pino 9: Ri 10 kΩ ao terra e Rf 10 kΩ ao pino 8 |
+| 6. Saída do CCS | Pino 8 → 100 Ω → PA1 |
+| Ampop D | Não usado: pino 12 no terra de sinal, pino 13 no pino 14 |
+| LM324 | Pino 4 no 5 V do USB, pino 11 no terra de sinal, 100 nF entre eles por cima do CI |
+| 9. Filtro do PA9 | PA9 → 15 kΩ → nó → 150 kΩ → saída; 10 nF do nó ao terra de sinal e 1 nF da saída ao terra de sinal |
 
-Neste bloco o "terra de potência" do divisor e do subtrator fica ligado ao terra de sinal.
+## O que sobra do kit
 
-### 4a. Níveis em CC
+Sobrar estes itens é o esperado:
 
-A fonte de bancada faz o papel de Vo, com o negativo no terra de sinal.
+| Item | Por quê |
+|---|---|
+| 4 × 100 kΩ | Pedimos 8 para escolher os 4 mais parecidos; vão 4 no subtrator |
+| 8 × 3,9 kΩ | Eram para ficar em paralelo com a carga; decidimos usar só o resistor de potência. Um deles serve de resistor de teste no bloco 2 da bancada |
+| 1 × 4,7 µF (ou mais) | Pedimos 2 para medir no LCR e ficar com o mais próximo de 4,7 µF |
+| 2E104K (100 nF / 250 V) | Veio a mais; os quatro de 100 nF do circuito são os cerâmicos |
+| 15 kΩ, 150 kΩ, 103 (10 nF) e 102 (1 nF) | São o filtro do PA9 (bloco 9). Se ainda não estão na placa, montar na hora do teste da referência |
 
-| Vo aplicado | Divisor (÷12) | Saída do subtrator | Saída do Sallen-Key | Saída do offset (ADC) | Medido no ADC |
-|---|---|---|---|---|---|
-| 0 V | 0 | ~0 | ~0 | 0,389 V | ____ |
-| 6 V | 0,500 | 0,496 | 0,496 | 0,884 V | ____ |
-| 12 V | 1,000 | 0,991 | 0,991 | 1,379 V | ____ |
-| 18 V | 1,500 | 1,487 | 1,487 | 1,874 V | ____ |
-| 24 V | 2,000 | 1,982 | 1,982 | 2,369 V | ____ |
-| 30 V | 2,500 | 2,478 | 2,478 | 2,864 V | ____ |
+## Conferência antes de energizar
 
-Com a fonte em 0 V, o LM324 não chega a exatamente 0 V na saída (fica em alguns mV): é normal.
+Com a fonte desligada dos bornes e o USB desconectado.
 
-Com os pontos medidos, ajustar uma reta v_ADC = a + b·Vo. O projeto dá a = 0,389 V e b = 0,08251: anotar **a = ____ e b = ____**. São esses os números que vão para o firmware.
+**Visual:**
 
-### 4b. Filtro Sallen-Key em frequência
+- [ ] Eletrolíticos com a faixa (−) no lado certo: 10 µF em b2–b3 e b4–b5 (+ em b2 e b4), 470 µF em b27–b28 (+ em b27), 4,7 µF em g40–g41 (+ em g40).
+- [ ] Zener com a faixa em d22 (lado do E).
+- [ ] 6N137 com o pino 1 em e8; LM324 com o chanfro para baixo (pino 1 em f42).
+- [ ] L7805, IRF9530 e FCH20A20 com as letras viradas para o lado certo (pinagem acima); as abas do IRF9530 e do FCH20A20 sem encostar em nada.
+- [ ] BC547 com C, B, E nas fileiras certas (Q1: i15, i16, i17; Q2: b19, b20, b21).
+- [ ] Black Pill com o USB-C para fora da placa; A8, A1 e A9 nas fileiras 5, 7 e 6.
+- [ ] Nenhum fio de cobre nu cruzando outro.
 
-Gerador senoidal de **1 Vpp com offset de 1,25 V** direto no pino 1 do circuito, com a saída do subtrator desligada desse nó. Medir a saída no pino 7.
+**Multímetro (resistência e teste de diodo):**
 
-| Frequência | Ganho esperado | Medido |
+| Entre | Esperado | Se der errado |
 |---|---|---|
-| 100 Hz | 1,00 (0 dB) | ____ |
-| 500 Hz | ~1,09 | ____ |
-| 1,4 kHz | ~1,67 (pico, +4,4 dB) | ____ |
-| 10 kHz | ~0,024 (−32 dB) | ____ |
+| E (trilho L2 da P) e terra de potência | sobe devagar (carga do 470 µF) e passa de 10 kΩ | ~0 Ω: curto em E (zener invertido, MOSFET, capacitor) |
+| 5 V do L7805 (trilho R1 da P) e terra de potência | acima de ~1 kΩ | ~0 Ω: curto no 5 V |
+| 5 V USB (trilho R1 da S) e terra de sinal | acima de algumas centenas de Ω | ~0 Ω: curto no 5 V do USB |
+| 3,3 V (trilho L2 da S) e terra de sinal | acima de algumas centenas de Ω | ~0 Ω: curto no 3,3 V |
+| Terra de sinal e terra de potência | ~0 Ω (ponto único) | aberto: falta o jumper do ponto único |
+| Nó de chaveamento (P, fileira 26) e Vo (P, fileira 40) | ~0 Ω (indutor) | aberto: indutor mal encaixado |
+| Vo (P, fileira 40) e terra de potência | ~46 Ω (carga ∥ 12 kΩ do divisor) | outro valor: carga ou divisor |
+| Diodo: vermelho no terra de potência, preto no nó de chaveamento | 0,2 a 0,45 V (FCH20A20 conduzindo) | aberto ou ao contrário: diodo invertido ou fora do lugar |
+| Diodo: vermelho no nó de chaveamento, preto em E | 0,4 a 0,7 V (diodo interno do IRF9530) | outro valor: MOSFET invertido |
+| Gate (P, fileira 25) e E | ~1,5 kΩ (R_GS) | outro valor: R_GS, zener ou gate |
 
-Com os valores do catálogo (1,5 kΩ, 220 nF e 22 nF), f_PB = 1525 Hz e ζ = 0,316.
-
----
-
-## Bloco 5 — Black Pill (firmware em [`firmware/`](../firmware/README.md))
-
-Gravar com `pio run -e d_fixo -t upload` (ou `-e malha_aberta`). A chave começa **desligada**: o botão **KEY** liga e desliga, e o LED da placa fica aceso com a chave ligada, pisca devagar desligada e pisca rápido se a proteção de sobretensão (Vo > 25 V) atuou. Um adaptador USB-serial no **PA2** (115200 baud, terra comum) mostra 10 vezes por segundo o código do ADC, v_ADC, Vo e d.
-
-Neste bloco a Black Pill ainda fica **fora** do conversor (só USB e, para o ADC, o CCS do bloco 4).
-
-| Teste | Como | Esperado |
-|---|---|---|
-| Referência (Etapa 1b) | **PA9** (PWM de 10 kHz, d = vref/24 V, sempre ativo) → filtro RC 15 kΩ + 10 nF → 150 kΩ + 1 nF → osciloscópio | Forma do Sinal 1 em escala 3,3/24: 1,65 / 2,48 / 1,65 / 0,83 / 1,65 V, período de 40 ms |
-| PWM do PA8 (`d_fixo`) | Osciloscópio no PA8; apertar KEY | Antes do KEY: 0 V (também no reset e na gravação). Depois: 10 kHz, 0 a 3,3 V, pulso no início do período, d = 0,500 |
-| PWM do PA8 (`malha_aberta`) | Osciloscópio no PA8 com trigger no PA9 | d variando 0,50 → 0,75 → 0,50 → 0,25 → 0,50 a cada 10 ms |
-| Tempo de cálculo | Osciloscópio no **PB0** | Pulso curto (poucos µs) a cada 100 µs, logo depois do início do período |
-| ADC e calibração | CCS do bloco 4 com Vo de 6 V e de 18 V vindos da fonte; ler a serial | v_ADC da serial ≈ multímetro na saída do CCS. Com os dois pontos calcular a e b e trocar `ADC_A_UV` e `ADC_B_X1E5` no `main.c`; regravar e conferir que Vo da serial bate com o multímetro |
-| Proteção | No mesmo arranjo, subir o Vo da fonte acima de 25 V com a chave ligada | LED passa a piscar rápido, serial mostra `FALHA(sobretensao)` e PA8 vai a 0 |
-
-## Bloco 6 — Tudo junto
-
-1. **Terras:** ligar o terra de potência ao terra de sinal no **ponto único** (negativo do C de saída). Ligar a entrada "Vo" do divisor nesse capacitor (+) e o "terra de potência" do subtrator no negativo dele.
-2. **Comando da chave:** trocar o gerador pelo PA8 (R_LED e R_PD continuam). Gravar `d_fixo` **antes** de ligar a fonte de potência; ligar a fonte com a chave desligada (LED piscando devagar).
-3. **Malha aberta, d fixo:** E = 24 V, apertar KEY (d = 0,5). Vo do multímetro ~11,7 V e o Vo da serial igual a ele (±0,1 V depois da calibração). Para outro d, mudar `D_FIXO_PERMIL` no `platformio.ini`.
-4. **Sinal 1 em malha aberta:** gravar `malha_aberta`, apertar KEY. Canal 1 no Vo, canal 2 na referência filtrada do PA9 (trigger nele). Comparar com a figura do Simscape ([etapa02](etapa02_projeto_buck.md)); com perdas o esperado é ~0,35 V abaixo da referência.
-5. **Malha fechada:** só depois das Etapas 8 e 9; o controlador entra no ponto marcado na `ADC_IRQHandler`.
-
-## O que me trazer depois da bancada
-
-- Os valores anotados nos blocos 0, 2, 3 e 4. Com eles eu recalculo o ζ real e coloco a calibração do ADC (a, b) e os tempos de comutação no modelo.
-- Fotos das formas de onda do bloco 3: nó de chaveamento, ripple de Vo, degrau e corrente no shunt. Elas servem para o artigo.
+Com tudo batendo, seguir para o [roteiro de bancada](roteiro_bancada.md).
